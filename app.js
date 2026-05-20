@@ -5,8 +5,10 @@ const logger = require('morgan');
 const session = require('express-session');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
-const usrs = require('./db/users');
+const fs = require('fs/promises');
 
+const fileName = 'db.json';
+let users = [];
 const app = express();
 
 app.use(logger('dev'));
@@ -34,34 +36,71 @@ app.get('/', (req, res) => {
 });
 
 app.post('/register', async (req, res) => {
-  const { name, password } = req.body;
+  try {
+    const { name, password } = req.body;
 
-  const salt = 10;
+    const saltRounds = 10;
 
-  if (!name?.trim() || !password?.trim()) {
-    return res.status(400).json({
+    // Validate input
+    if (!name?.trim() || !password?.trim()) {
+      return res.status(400).json({
+        status: false,
+        message: 'Name and password are required',
+      });
+    }
+
+    // Read database
+    let data;
+
+    try {
+      data = await fs.readFile('db.json', 'utf8');
+    } catch {
+      // Create db.json if it doesn't exist
+      await fs.writeFile('db.json', JSON.stringify({ users: [] }, null, 2));
+
+      data = JSON.stringify({ users: [] });
+    }
+
+    const parsedData = JSON.parse(data);
+
+    const users = parsedData.users || [];
+
+    // Check existing user
+    const userExists = users.find((u) => u.name === name);
+
+    if (userExists) {
+      return res.status(400).json({
+        status: false,
+        message: 'User already exists',
+      });
+    }
+
+    // Hash password
+    const pwd_hash = await bcrypt.hash(password, saltRounds);
+
+    const newUser = {
+      id: crypto.randomUUID(),
+      name,
+      password: pwd_hash,
+    };
+
+    // Save user
+    users.push(newUser);
+
+    await fs.writeFile('db.json', JSON.stringify({ users }, null, 2));
+
+    return res.status(201).json({
+      status: true,
+      message: 'Created',
+    });
+  } catch (error) {
+    console.log(error);
+
+    return res.status(500).json({
       status: false,
-      message: 'Name and password are required',
+      message: 'Internal server error',
     });
   }
-
-  const user = usrs.find((u) => u.name === name);
-
-  if (user) {
-    return res.status(400).json({
-      status: false,
-      message: 'User already exist',
-    });
-  }
-
-  const pwd_hash = await bcrypt.hash(password, salt);
-
-  usrs.push({ id: crypto.randomUUID(), name, password: pwd_hash });
-
-  return res.status(201).json({
-    message: 'Created',
-    status: true,
-  });
 });
 
 app.post('/login', async (req, res) => {

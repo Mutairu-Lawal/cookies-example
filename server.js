@@ -1,5 +1,7 @@
 const app = require('./app');
 
-app.listen('3000', () => {
-  console.log('running');
+const port = 3000;
+
+app.listen(port, () => {
+  console.log(`Sever running on http://localhost:${port}`);
 });
